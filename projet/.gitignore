@@ -1,0 +1,13 @@
+# Heptagon build artifacts
+*.epo
+*.epci
+*.log
+*.mls
+
+# C build artifacts
+*.o
+*.c
+*.h
+
+# Executable
+scontest
