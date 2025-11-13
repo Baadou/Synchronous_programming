@@ -7,7 +7,6 @@ const kp : float = 1.0
 const ki : float = 0.1
 const kd : float = 0.5
 const w_cte : float = 1.0
-const w_head : float = 0.5
 
 fun paramToSpeed (param : float) returns (x: float)
 let
@@ -19,6 +18,11 @@ let
   turn =  kp *. error +. ki *. integral +. kd *. derivative;
 tel
 
+fun calcDegreeTraveled (left, right : float) returns (delta:float)
+let 
+  delta = (cD /. 2.0 /. cB) *. (right -. left) *. timestep;
+tel
+
 node controller(sens : sensors; iti : itielts)
        returns (rspeed : wheels; arriving : bool)
 var last index : int = 0; 
@@ -26,9 +30,9 @@ last vitesseMax : float = 0.0;
 let
   automaton
     state Go
-      var error, integral, derivative, pid : float;
+      var error, integral, derivative, pid: float;
       cte : int;
-      in_green : bool;
+      last in_green : bool = false;
       do vitesseMax = paramToSpeed((iti[>index<]).param);
       (* On vérifie si on est dans le vert *)
       in_green = decode_color((sens.s_road)) = Green;
@@ -37,23 +41,32 @@ let
       error = w_cte *. Mathext.float(cte);
       integral = integrator(error, timestep, 0.0);
       derivative = derivative(error, timestep);
-      pid = pid(error, integral, derivative);
-      rspeed = if in_green then idlew 
-      else {left = vitesseMax -. pid; right = vitesseMax +. pid};
+      pid = if in_green then 0.0 else pid(error, integral, derivative);
+      rspeed = {left = vitesseMax -. pid; right = vitesseMax +. pid};
       arriving = false;
-      until in_green then Green
+      until (last in_green and not in_green) then Green
     state Green
-      do index = last index + 1;
+      do index = (last index + 1);
       arriving = false;
       rspeed = idlew;
-      until ((iti[>index<]).act = Go) then Go | 
+      until ((iti[>index<]).act = Go) then Go |  
             ((iti[>index<]).act = Turn) then Turn | 
             ((iti[>index<]).act = Stop) then Stop 
     state Turn
-      var turned : bool;
-      do rspeed = {left = 0.0; right = 0.0};
+      var goal : float;
+      turned : bool;
+      last degree : float = 0.0;
+      do vitesseMax = last vitesseMax;
+      goal = (iti[>index<]).param;
+      rspeed = if goal >. 0.0 then {left = 0.0; right = vitesseMax}
+      else {left = vitesseMax; right = 0.0};
+      (* () = dbg_wheels("roue ", rspeed); *)
+      (* calcule de l'angle parcourus lors d'un cycle *)
+      degree = last degree +. calcDegreeTraveled(rspeed.left, rspeed.right);
       arriving = false;
-      until true then Go
+      turned = if goal <. 0.0 then degree <. goal 
+      else degree >. goal;
+      until turned then Green
     state Stop 
       do rspeed = idlew;
       arriving = true;
