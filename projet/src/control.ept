@@ -1,16 +1,14 @@
 open Globals
 open Utilities
 
-const wheelGirth : float = pi *.cD
-
 const kp : float = 1.0
 const ki : float = 0.1
 const kd : float = 0.5
-const w_cte : float = 1.0
+const w_cte : float = 0.4
 
 fun paramToSpeed (param : float) returns (x: float)
 let
-  x = param /. (wheelGirth /. 360.0);
+  x = param /. ((pi *. cD) /. 360.0);
 tel
 
 fun pid(error, integral, derivative : float) returns (turn:float)
@@ -35,14 +33,15 @@ let
       last in_green : bool = false;
       do vitesseMax = paramToSpeed((iti[>index<]).param);
       (* On vérifie si on est dans le vert *)
-      in_green = decode_color((sens.s_road)) = Green;
+      in_green = decode_color(sens.s_road) = Green;
       (* calcule du PID *)
       cte = sens.s_road.red - sens.s_road.green;
       error = w_cte *. Mathext.float(cte);
       integral = integrator(error, timestep, 0.0);
       derivative = derivative(error, timestep);
-      pid = if in_green then 0.0 else pid(error, integral, derivative);
-      rspeed = {left = vitesseMax -. pid; right = vitesseMax +. pid};
+      pid = if in_green or decode_color(sens.s_road) = Red then 0.0 else pid(error, integral, derivative);
+      rspeed = if (decode_color(sens.s_front) = Red or decode_color(sens.s_front) = Amber) then idlew 
+              else {left = vitesseMax -. pid; right = vitesseMax +. pid};
       arriving = false;
       until (last in_green and not in_green) then Green
     state Green
