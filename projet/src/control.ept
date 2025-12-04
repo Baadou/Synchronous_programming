@@ -5,6 +5,8 @@ const kp : float = 1.0
 const ki : float = 0.1
 const kd : float = 0.5
 const w_cte : float = 0.4
+const dist_stop : int = 70
+
 
 fun paramToSpeed (param : float) returns (x: float)
 let
@@ -27,6 +29,7 @@ var last index : int = 0;
 last vitesseMax : float = 0.0;
 last current_iti : itielt = {act = Go; param = 0.0};  
 last in_green : bool = false;
+last obstacle : bool = false;
 let
   automaton
     state Go
@@ -41,8 +44,10 @@ let
       error = w_cte *. Mathext.float(cte);
       integral = integrator(error, timestep, 0.0);
       derivative = derivative(error, timestep);
+      obstacle = sens.s_sonar < dist_stop;
       pid = if in_green or decode_color(sens.s_road) = Red then 0.0 else pid(error, integral, derivative);
-      rspeed = if (decode_color(sens.s_front) = Red or decode_color(sens.s_front) = Amber) then idlew 
+      rspeed = if obstacle then idlew else 
+              if (decode_color(sens.s_front) = Red or decode_color(sens.s_front) = Amber) then idlew 
               else {left = vitesseMax -. pid; right = vitesseMax +. pid};
       arriving = false;
       until (not last in_green and in_green) then Green
