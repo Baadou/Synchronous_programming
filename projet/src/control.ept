@@ -6,6 +6,7 @@ const ki : float = 0.1
 const kd : float = 0.5
 const w_cte : float = 0.4
 const dist_stop : int = 70
+const alpha_lpf : float = 0.5
 
 
 fun paramToSpeed (param : float) returns (x: float)
@@ -23,6 +24,45 @@ let
   delta = (cD /. 2.0 /. cB) *. (right -. left) *. timestep;
 tel
 
+node calculate_pid(s_road: color; s_front: color; in_green: bool; obstacle: bool) returns (pid_val: float)
+var error, integral, raw_derivative, derivative: float;
+    cte: int; integrator_enabled: bool; q_road: colorQ;
+let
+    q_road = decode_color(s_road);
+    cte = if q_road = Other then s_road.red - s_road.green else 0;
+    error = w_cte *. Mathext.float(cte);
+
+    (* on active l'intégrateur que si le robot est pas bloqué *)
+    integrator_enabled = not obstacle and not (decode_color(s_road) = Red);
+    integral = integrator_en(error, timestep, 0.0, integrator_enabled);
+
+    raw_derivative = derivative(error, timestep);
+    (* on filtre la dérivée pour réduire la sensibilité au bruit *)
+    derivative = lowpass(raw_derivative, alpha_lpf);
+    (* la valeur du PID est nulle si on est pas sur la ligne à suivre *)
+    pid_val = if q_road = Other then pid(error, integral, derivative) else 0.0;
+tel
+
+fun determine_go_speed(obstacle: bool; s_front: color; vitesseMax: float; pid: float) returns (speed: wheels)
+let
+    speed = if obstacle or decode_color(s_front) = Red or decode_color(s_front) = Amber then
+                idlew
+            else
+                {left = max_float(0.0, min_float(vitesseMax -. pid, cMAXWHEEL));
+                 right = max_float(0.0, min_float(vitesseMax +. pid, cMAXWHEEL))};
+tel
+
+fun calculate_turn_speed(goal: float; vitesseMax: float) returns (speed: wheels)
+let
+    speed = if goal >. 0.0 then {left = 0.0; right = vitesseMax}
+            else {left = vitesseMax; right = 0.0};
+tel
+
+fun has_turned(goal: float; degree: float) returns (is_turned: bool)
+let
+    is_turned = if goal <. 0.0 then degree <. goal else degree >. goal;
+tel
+
 node controller(sens : sensors; iti : itielts)
        returns (rspeed : wheels; arriving : bool)
 var last index : int = 0; 
@@ -33,22 +73,15 @@ last obstacle : bool = false;
 let
   automaton
     state Go
-      var error, integral, derivative, pid: float;
-      cte : int;
+      var pid_val: float;
       do current_iti = iti[>index<]; 
       vitesseMax = paramToSpeed(current_iti.param);
-      (* On vérifie si on est dans le vert *)
+      (* on vérifie si on est dans le vert *)
       in_green = decode_color(sens.s_road) = Green;
-      (* calcule du PID *)
-      cte = sens.s_road.red - sens.s_road.green;
-      error = w_cte *. Mathext.float(cte);
-      integral = integrator(error, timestep, 0.0);
-      derivative = derivative(error, timestep);
       obstacle = sens.s_sonar < dist_stop;
-      pid = if in_green or decode_color(sens.s_road) = Red then 0.0 else pid(error, integral, derivative);
-      rspeed = if obstacle then idlew else 
-              if (decode_color(sens.s_front) = Red or decode_color(sens.s_front) = Amber) then idlew 
-              else {left = vitesseMax -. pid; right = vitesseMax +. pid};
+      (* calcule du PID avec sécurité anti-windup *)
+      pid_val = calculate_pid(sens.s_road, sens.s_front, in_green, obstacle);
+      rspeed = determine_go_speed(obstacle, sens.s_front, vitesseMax, pid_val);
       arriving = false;
       until (not last in_green and in_green) then Green
     state Green
@@ -61,19 +94,15 @@ let
             (current_iti.act = Stop) then Stop 
     state Turn
       var goal : float;
-      turned : bool;
       last degree : float = 0.0;
       do vitesseMax = last vitesseMax;
       goal = current_iti.param;
-      rspeed = if goal >. 0.0 then {left = 0.0; right = vitesseMax}
-      else {left = vitesseMax; right = 0.0};
+      rspeed = calculate_turn_speed(goal, vitesseMax);
       (* () = dbg_wheels("roue ", rspeed); *)
       (* calcule de l'angle parcourus lors d'un cycle *)
       degree = last degree +. calcDegreeTraveled(rspeed.left, rspeed.right);
       arriving = false;
-      turned = if goal <. 0.0 then degree <. goal 
-      else degree >. goal;
-      until turned then Green
+      until has_turned(goal, degree) then Green
     state Stop 
       do rspeed = idlew;
       current_iti = iti[>index<];
