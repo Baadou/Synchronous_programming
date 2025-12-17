@@ -24,6 +24,11 @@ let
   delta = (cD /. 2.0 /. cB) *. (right -. left) *. timestep;
 tel
 
+fun should_stop_for_light(s_road: color; s_front: color) returns (stop: bool)
+let
+    stop = decode_color(s_road) = Red and (decode_color(s_front) = Red or decode_color(s_front) = Amber);
+tel
+
 node calculate_pid(s_road: color; s_front: color; in_green: bool; obstacle: bool) returns (pid_val: float)
 var error, integral, raw_derivative, derivative: float;
     cte: int; integrator_enabled: bool; q_road: colorQ;
@@ -33,8 +38,8 @@ let
     error = w_cte *. Mathext.float(cte);
 
     (* on active l'intégrateur que si le robot est pas bloqué *)
-    integrator_enabled = not obstacle and not (decode_color(s_road) = Red);
-    integral = integrator_en(error, timestep, 0.0, integrator_enabled);
+    integrator_enabled = not obstacle and not should_stop_for_light(s_road, s_front);
+    integral = integrator_en(error, timestep, 0.0, integrator_enabled); 
 
     raw_derivative = derivative(error, timestep);
     (* on filtre la dérivée pour réduire la sensibilité au bruit *)
@@ -43,13 +48,13 @@ let
     pid_val = if q_road = Other then pid(error, integral, derivative) else 0.0;
 tel
 
-fun determine_go_speed(obstacle: bool; s_front: color; vitesseMax: float; pid: float) returns (speed: wheels)
+fun determine_go_speed(obstacle: bool; s_road: color; s_front: color; vitesseMax: float; pid: float) returns (speed: wheels)
 let
-    speed = if obstacle or decode_color(s_front) = Red or decode_color(s_front) = Amber then
+    speed = if obstacle or should_stop_for_light(s_road, s_front) then
                 idlew
             else
-                {left = max_float(0.0, min_float(vitesseMax -. pid, cMAXWHEEL));
-                 right = max_float(0.0, min_float(vitesseMax +. pid, cMAXWHEEL))};
+                {left = max_float(0.0, min_float(vitesseMax -. pid, vitesseMax));
+                 right = max_float(0.0, min_float(vitesseMax +. pid, vitesseMax))};
 tel
 
 fun calculate_turn_speed(goal: float; vitesseMax: float) returns (speed: wheels)
@@ -69,11 +74,11 @@ var last index : int = 0;
 last vitesseMax : float = 0.0;
 last current_iti : itielt = {act = Go; param = 0.0};  
 last in_green : bool = false;
-last obstacle : bool = false;
 let
   automaton
     state Go
       var pid_val: float;
+      obstacle : bool;
       do current_iti = iti[>index<]; 
       vitesseMax = paramToSpeed(current_iti.param);
       (* on vérifie si on est dans le vert *)
@@ -81,7 +86,7 @@ let
       obstacle = sens.s_sonar < dist_stop;
       (* calcule du PID avec sécurité anti-windup *)
       pid_val = calculate_pid(sens.s_road, sens.s_front, in_green, obstacle);
-      rspeed = determine_go_speed(obstacle, sens.s_front, vitesseMax, pid_val);
+      rspeed = determine_go_speed(obstacle, sens.s_road, sens.s_front, vitesseMax, pid_val);
       arriving = false;
       until (not last in_green and in_green) then Green
     state Green
