@@ -65,7 +65,7 @@ tel
 
 fun has_turned(goal: float; degree: float) returns (is_turned: bool)
 let
-    is_turned = if goal <. 0.0 then degree <. goal else degree >. goal;
+    is_turned = abs(degree) >. abs(goal);
 tel
 
 node controller(sens : sensors; iti : itielts)
@@ -73,12 +73,12 @@ node controller(sens : sensors; iti : itielts)
 var last index : int = 0; 
 last vitesseMax : float = 0.0;
 last current_iti : itielt = {act = Go; param = 0.0};  
-last in_green : bool = false;
 let
   automaton
     state Go
       var pid_val: float;
       obstacle : bool;
+      in_green : bool;
       do current_iti = iti[>index<]; 
       vitesseMax = paramToSpeed(current_iti.param);
       (* on vérifie si on est dans le vert *)
@@ -88,7 +88,7 @@ let
       pid_val = calculate_pid(sens.s_road, sens.s_front, in_green, obstacle);
       rspeed = determine_go_speed(obstacle, sens.s_road, sens.s_front, vitesseMax, pid_val);
       arriving = false;
-      until (not last in_green and in_green) then Green
+      until rising_edge(in_green) then Green
     state Green
       do index = (last index + 1);
       current_iti = iti[>index<];
