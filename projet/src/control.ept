@@ -3,8 +3,8 @@ open Utilities
 
 const kp : float = 1.0
 const ki : float = 0.0
-const kd : float = 0.2
-const w_cte : float = 0.23
+const kd : float = 0.5
+const w_cte : float = 0.20
 const dist_stop : int = 70
 const alpha_lpf : float = 0.5
 
@@ -57,15 +57,22 @@ let
                  right = max_float(0.0, min_float(vitesseMax +. pid, vitesseMax))};
 tel
 
-fun calculate_turn_speed(goal: float; vitesseMax: float) returns (speed: wheels)
+fun calculate_turn_speed(goal: float; current_degree: float; vitesseMax: float) returns (speed: wheels)
+var remaining, conversion, needed, s : float;
 let
-    speed = if goal >. 0.0 then {left = 0.0; right = vitesseMax}
-            else {left = vitesseMax; right = 0.0};
+    remaining = goal -. current_degree;
+    (* convertion est le facteur de conversion vitesse -> angle pour un pas de temps *)
+    conversion = (cD /. 2.0 /. cB) *. timestep;
+    needed = abs(remaining) /. conversion;
+    (* On ne dépasse pas la vitesse max, mais on ralentit si on est proche du but *)
+    s = min_float(needed, vitesseMax);
+    speed = if goal >. 0.0 then {left = 0.0; right = s}
+            else {left = s; right = 0.0};
 tel
 
 fun has_turned(goal: float; degree: float) returns (is_turned: bool)
 let
-    is_turned = abs(degree) >. abs(goal);
+    is_turned = abs(degree) >=. abs(goal);
 tel
 
 node controller(sens : sensors; iti : itielts)
@@ -102,7 +109,7 @@ let
       last degree : float = 0.0;
       do vitesseMax = last vitesseMax;
       goal = current_iti.param;
-      rspeed = calculate_turn_speed(goal, vitesseMax);
+      rspeed = calculate_turn_speed(goal, last degree, vitesseMax);
       (* () = dbg_wheels("roue ", rspeed); *)
       (* calcule de l'angle parcourus lors d'un cycle *)
       degree = last degree +. calcDegreeTraveled(rspeed.left, rspeed.right);
