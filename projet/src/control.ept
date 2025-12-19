@@ -2,7 +2,7 @@ open Globals
 open Utilities
 
 const kp : float = 1.0
-const ki : float = 0.0
+const ki : float = 0.0 (* valeur de base 0.05 *)
 const kd : float = 0.5
 const w_cte : float = 0.20
 const dist_stop : int = 70
