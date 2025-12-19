@@ -14,14 +14,14 @@ let
   x = param /. ((pi *. cD) /. 360.0);
 tel
 
-fun pid(error, integral, derivative : float) returns (turn:float)
+fun pid(error, integral, derivative : float) returns (pid_val:float)
 let
-  turn =  kp *. error +. ki *. integral +. kd *. derivative;
+  pid_val =  kp *. error +. ki *. integral +. kd *. derivative;
 tel
 
-fun calcDegreeTraveled (left, right : float) returns (delta:float)
+fun calcDegreeTraveled (left, right : float) returns (degree:float)
 let 
-  delta = (cD /. 2.0 /. cB) *. (right -. left) *. timestep;
+  degree = (cD /. 2.0 /. cB) *. (right -. left) *. timestep;
 tel
 
 fun should_stop_for_light(s_road: color; s_front: color) returns (stop: bool)
