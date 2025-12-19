@@ -2,9 +2,9 @@ open Globals
 open Utilities
 
 const kp : float = 1.0
-const ki : float = 0.1
-const kd : float = 0.5
-const w_cte : float = 0.4
+const ki : float = 0.0
+const kd : float = 0.2
+const w_cte : float = 0.23
 const dist_stop : int = 70
 const alpha_lpf : float = 0.5
 
